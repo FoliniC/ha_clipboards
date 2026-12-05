@@ -31,6 +31,7 @@
     "copy_to_system": "Copia in sistema",
     "copied": "Copiato!",
     "clipboard_read_error": "Impossibile leggere gli appunti di sistema. Verifica i permessi del browser.",
-    "clipboard_write_error": "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser."
+    "clipboard_write_error": "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser.",
+    "clipboard_requires_https": "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost."
   }
 }

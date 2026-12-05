@@ -31,6 +31,7 @@
     "copy_to_system": "Copy to system",
     "copied": "Copied!",
     "clipboard_read_error": "Unable to read system clipboard. Check browser permissions.",
-    "clipboard_write_error": "Unable to write to system clipboard. Check browser permissions."
+    "clipboard_write_error": "Unable to write to system clipboard. Check browser permissions.",
+    "clipboard_requires_https": "System clipboard requires HTTPS. Access via https:// or localhost."
   }
 }

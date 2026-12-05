@@ -34,7 +34,8 @@ const TRANSLATIONS = {
     copy_to_system: "Copia in sistema",
     copied: "Copiato!",
     clipboard_read_error: "Impossibile leggere gli appunti di sistema. Verifica i permessi del browser.",
-    clipboard_write_error: "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser."
+    clipboard_write_error: "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser.",
+    clipboard_requires_https: "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost."
   },
   en: {
     title: "Clipboards",
@@ -64,7 +65,8 @@ const TRANSLATIONS = {
     copy_to_system: "Copy to system",
     copied: "Copied!",
     clipboard_read_error: "Unable to read system clipboard. Check browser permissions.",
-    clipboard_write_error: "Unable to write to system clipboard. Check browser permissions."
+    clipboard_write_error: "Unable to write to system clipboard. Check browser permissions.",
+    clipboard_requires_https: "System clipboard requires HTTPS. Access via https:// or localhost."
   }
 };
 
@@ -98,7 +100,7 @@ class HaClipboardsCard extends HTMLElement {
     this._unsubscribe = null;
     this._lastAttributeKeys = null;
     this._lastActiveAttribute = null;
-    this._version = '5.1.1'; // log version for cache verification
+    this._version = '5.2.0'; // log version for cache verification
     this._pollInterval = null;
     this._pollEnabled = true;
     this._dirty = false;
@@ -128,10 +130,10 @@ class HaClipboardsCard extends HTMLElement {
       this._updateFromState();
       this.render();
     } else {
-      // Text content changed but structure didn't - update textarea only if not focused
+      // Text content changed but structure didn't - update textarea only if not focused AND not dirty
       this._updateFromState();
       const textarea = this.shadowRoot.querySelector('#clipboard-text');
-      if (textarea && this._activeAttribute && this.shadowRoot.activeElement !== textarea) {
+      if (textarea && this._activeAttribute && this.shadowRoot.activeElement !== textarea && !this._dirty) {
         const newText = this._attributes[this._activeAttribute] || '';
         if (textarea.value !== newText) {
           textarea.value = newText;
@@ -197,10 +199,10 @@ class HaClipboardsCard extends HTMLElement {
       this._updateFromState();
       this.render();
     } else {
-      // Text content changed but structure didn't - update textarea only if not focused
+      // Text content changed but structure didn't - update textarea only if not focused AND not dirty
       this._updateFromState();
       const textarea = this.shadowRoot.querySelector('#clipboard-text');
-      if (textarea && this._activeAttribute && this.shadowRoot.activeElement !== textarea) {
+      if (textarea && this._activeAttribute && this.shadowRoot.activeElement !== textarea && !this._dirty) {
         const newText = this._attributes[this._activeAttribute] || '';
         if (textarea.value !== newText) {
           textarea.value = newText;
@@ -866,6 +868,10 @@ class HaClipboardsCard extends HTMLElement {
     const pasteBtn = this.shadowRoot.querySelector('#paste-from-system-btn');
     if (pasteBtn) {
       pasteBtn.addEventListener('click', async () => {
+        if (!window.isSecureContext) {
+          alert(getTranslation(this._hass, 'clipboard_requires_https') || 'Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.');
+          return;
+        }
         try {
           const text = await navigator.clipboard.readText();
           if (text) {
@@ -887,6 +893,10 @@ class HaClipboardsCard extends HTMLElement {
     const copyBtn = this.shadowRoot.querySelector('#copy-to-system-btn');
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
+        if (!window.isSecureContext) {
+          alert(getTranslation(this._hass, 'clipboard_requires_https') || 'Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.');
+          return;
+        }
         const textarea = this.shadowRoot.querySelector('#clipboard-text');
         if (textarea && textarea.value) {
           try {
