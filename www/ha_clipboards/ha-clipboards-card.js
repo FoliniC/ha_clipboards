@@ -1,148 +1,116 @@
-/**
- * HA Clipboards Dashboard Card - Versione migliorata
- * Una custom Lovelace card per gestire multiple text clipboards
- */
-console.log('[ha-clipboards] Card script loaded v5.1.0');
-
-// Embedded translations for reliability (HA frontend doesn't auto-load custom component translations for cards)
-const TRANSLATIONS = {
-  it: {
-    title: "Clipboards",
-    save: "Salva",
-    refresh: "Aggiorna",
-    create_attribute: "Nuova clipboard",
-    attribute_placeholder: "Nome attributo",
-    no_active: "Nessun attributo attivo",
-    create_new: "Crea nuovo",
-    active_attribute: "Attributo attivo",
-    attributes: "Attributi",
-    text_area_label: "Testo",
-    history: "Cronologia",
-    history_empty: "Nessun elemento nella cronologia.",
-    search_placeholder: "Cerca nella cronologia...",
-    clear_history: "Svuota",
-    select_all: "Tutti",
-    select_none: "Nessuno",
-    delete_selected: "Elimina selezionati",
-    reuse: "Usa",
-    delete_attribute: "Elimina",
-    last_used: "Ultimo",
-    confirm_clear_history: "Svuotare tutta la cronologia?",
-    confirm_delete_selected: "Eliminare {count} voci selezionate?",
-    confirm_delete_attribute: "Eliminare l'attributo \"{name}\"",
-    paste_from_system: "Incolla da sistema",
-    copy_to_system: "Copia in sistema",
-    copied: "Copiato!",
-    clipboard_read_error: "Impossibile leggere gli appunti di sistema. Verifica i permessi del browser.",
-    clipboard_write_error: "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser.",
-    clipboard_requires_https: "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.",
-    scope_global: "Globale (visibile a tutti gli utenti)",
-    scope_private: "Privato (solo per te)",
-    cancel: "Annulla",
-    create: "Crea"
-  },
-  en: {
-    title: "Clipboards",
-    save: "Save",
-    refresh: "Refresh",
-    create_attribute: "New clipboard",
-    attribute_placeholder: "Attribute name",
-    no_active: "No active attribute",
-    create_new: "Create new",
-    active_attribute: "Active attribute",
-    attributes: "Attributes",
-    text_area_label: "Text",
-    history: "History",
-    history_empty: "No history entries.",
-    search_placeholder: "Search history...",
-    clear_history: "Clear all",
-    select_all: "Select all",
-    select_none: "Select none",
-    delete_selected: "Delete selected",
-    reuse: "Use",
-    delete_attribute: "Delete",
-    last_used: "Last used",
-    confirm_clear_history: "Clear all history?",
-    confirm_delete_selected: "Delete {count} selected entries?",
-    confirm_delete_attribute: "Delete attribute \"{name}\"",
-    paste_from_system: "Paste from system",
-    copy_to_system: "Copy to system",
-    copied: "Copied!",
-    clipboard_read_error: "Unable to read system clipboard. Check browser permissions.",
-    clipboard_write_error: "Unable to write to system clipboard. Check browser permissions.",
-    clipboard_requires_https: "System clipboard requires HTTPS. Access via https:// or localhost.",
-    scope_global: "Global (visible to all users)",
-    scope_private: "Private (only for you)",
-    cancel: "Cancel",
-    create: "Create"
-  }
-};
-
-function getTranslation(hass, key) {
-  // Try HA's localize first (for built-in keys), fallback to embedded
-  if (hass && hass.localize) {
-    const haResult = hass.localize(`component.ha_clipboards.card.${key}`);
-    if (haResult && haResult !== `component.ha_clipboards.card.${key}`) {
-      return haResult;
-    }
-  }
-  // Fallback to embedded translations
-  const lang = (hass && hass.language) || 'it';
-  const dict = TRANSLATIONS[lang] || TRANSLATIONS.it;
-  let result = dict[key] || key;
-  // Handle interpolation
-  return result;
-}
-
 class HaClipboardsCard extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: 'open' });
-    this._hass = null;
-    this._config = {};
-    this._entityId = 'sensor.ha_clipboards';
-    this._attributes = {};
-    this._activeAttribute = null;
-    this._history = [];
-    this._selectedHistoryIndices = new Set();
-    this._unsubscribe = null;
-    this._lastAttributeKeys = null;
-    this._lastActiveAttribute = null;
-    this._version = '5.4.0'; // log version for cache verification
-    this._pollInterval = null;
-    this._pollEnabled = true;
-    this._dirty = false;
+  static getConfigElement() {
+    return document.createElement('ha-clipboards-card-editor');
+  }
+
+  static getStubConfig() {
+    return { entity: 'sensor.ha_clipboards' };
   }
 
   setConfig(config) {
     if (!config.entity) {
-      throw new Error('Entity ID is required');
+      throw new Error('Entity is required');
     }
-    this._config = config;
-    this._entityId = config.entity || 'sensor.ha_clipboards';
+    this._entityId = config.entity;
   }
 
   set hass(hass) {
     this._hass = hass;
-    // Use same change-detection logic as _updateAndRender to avoid re-rendering on text changes
-    const state = hass.states[this._entityId];
+    if (!this._initialized) {
+      this._initialized = true;
+      this._attributes = {};
+      this._allAttributes = {};
+      this._attributeMeta = {};
+      this._userAttributes = {};
+      this._userMeta = {};
+      this._activeAttribute = null;
+      this._userActiveAttribute = null;
+      this._history = [];
+      this._userHistory = [];
+      this._selectedHistoryIndices = new Set();
+      this._lastAttributeKeys = null;
+      this._lastActiveAttribute = null;
+      this._lastUserAttributeKeys = null;
+      this._lastUserActiveAttribute = null;
+      this._dirty = false;
+      this._pollEnabled = true;
+      this._userDataLoaded = false;
+      this._showHistory = false;
+      this._historyFilter = '';
+      this._version = '5.5.0';
+      console.log('[ha-clipboards] Card script loaded v5.5.0');
+
+      this._subscribeToEvents();
+      this._loadUserData();
+      this._startPolling();
+    }
+    this.render();
+  }
+
+  _subscribeToEvents() {
+    this._unsubStateChanged = this._hass.connection.subscribeEvents(() => {
+      this._updateAndRender();
+    }, 'state_changed', { entity_id: this._entityId });
+
+    // Listen for user data response
+    this._unsubUserData = this._hass.connection.subscribeEvents((event) => {
+      const data = event.data.data;
+      if (data) {
+        this._userAttributes = data.attributes || {};
+        this._userMeta = data.attribute_meta || {};
+        this._userActiveAttribute = data.active_attribute;
+        this._userHistory = data.history || [];
+        this._mergeAndRender();
+      }
+    }, 'ha_clipboards_user_data');
+  }
+
+  _loadUserData() {
+    if (this._hass && this._hass.user) {
+      this._hass.callService('ha_clipboards', 'get_user_data', {});
+    }
+  }
+
+  _mergeAndRender() {
+    // Merge global + user attributes (user wins on conflict)
+    this._attributes = { ...this._allAttributes, ...this._userAttributes };
+    this._attributeMeta = { ...this._attributeMeta, ...this._userMeta };
+    this._history = [...(this._history || []), ...(this._userHistory || [])];
+    // Sort history by created date, newest first
+    this._history.sort((a, b) => new Date(b.created || 0) - new Date(a.created || 0));
+    this._userDataLoaded = true;
+    this.render();
+  }
+
+  _updateAndRender() {
+    if (!this._hass) return;
+    const state = this._hass.states[this._entityId];
     if (!state) return;
-    
+
     const attrs = state.attributes.attributes || {};
+    const meta = state.attributes.attribute_meta || {};
     const activeAttr = state.attributes.active_attribute;
+    const history = state.attributes.history || [];
     const currentKeys = Object.keys(attrs).sort().join(',');
 
     if (currentKeys !== this._lastAttributeKeys || activeAttr !== this._lastActiveAttribute) {
       this._lastAttributeKeys = currentKeys;
       this._lastActiveAttribute = activeAttr;
-      this._updateFromState();
-      this.render();
+      this._allAttributes = attrs;
+      this._attributeMeta = meta;
+      this._activeAttribute = activeAttr;
+      this._history = history;
+      this._mergeAndRender();
     } else {
+      this._allAttributes = attrs;
+      this._attributeMeta = meta;
+      this._activeAttribute = activeAttr;
+      this._history = history;
       // Text content changed but structure didn't - update textarea only if not focused AND not dirty
-      this._updateFromState();
-      const textarea = this.shadowRoot.querySelector('#clipboard-text');
+      const textarea = this.shadowRoot?.querySelector('#clipboard-text');
       if (textarea && this._activeAttribute && this.shadowRoot.activeElement !== textarea && !this._dirty) {
-        const newText = this._attributes[this._activeAttribute] || '';
+        const merged = { ...this._allAttributes, ...this._userAttributes };
+        const newText = merged[this._activeAttribute] || '';
         if (textarea.value !== newText) {
           textarea.value = newText;
         }
@@ -150,37 +118,11 @@ class HaClipboardsCard extends HTMLElement {
     }
   }
 
-  connectedCallback() {
-    if (this._hass) {
-      console.debug('[ha-clipboards] Subscribing to state_changed for', this._entityId);
-      this._unsubscribe = this._hass.connection.subscribeEvents(
-        (event) => {
-          if (event.data.entity_id !== this._entityId) return;
-          console.debug('[ha-clipboards] state_changed event received for our entity');
-          this._updateAndRender();
-        },
-        'state_changed',
-        { entity_id: this._entityId }
-      );
-      // Also start polling as fallback
-      this._startPolling();
-    }
-  }
-
-  disconnectedCallback() {
-    if (typeof this._unsubscribe === 'function') {
-      this._unsubscribe();
-      this._unsubscribe = null;
-    }
-    this._stopPolling();
-  }
-
   _startPolling() {
-    if (this._pollInterval) return;
     this._pollInterval = setInterval(() => {
       if (!this._pollEnabled) return;
       this._updateAndRender();
-    }, 5000); // Poll every 5 seconds
+    }, 5000);
   }
 
   _stopPolling() {
@@ -190,139 +132,47 @@ class HaClipboardsCard extends HTMLElement {
     }
   }
 
-  _updateAndRender() {
-    if (!this._hass) return;
-    const state = this._hass.states[this._entityId];
-    if (!state) return;
-
-    const attrs = state.attributes.attributes || {};
-    const activeAttr = state.attributes.active_attribute;
-    const currentKeys = Object.keys(attrs).sort().join(',');
-
-    // Only re-render if attribute list or active attribute changed
-    // (not on every text content change which would lose focus)
-    if (currentKeys !== this._lastAttributeKeys || activeAttr !== this._lastActiveAttribute) {
-      this._lastAttributeKeys = currentKeys;
-      this._lastActiveAttribute = activeAttr;
-      this._updateFromState();
-      this.render();
-    } else {
-      // Text content changed but structure didn't - update textarea only if not focused AND not dirty
-      this._updateFromState();
-      const textarea = this.shadowRoot.querySelector('#clipboard-text');
-      if (textarea && this._activeAttribute && this.shadowRoot.activeElement !== textarea && !this._dirty) {
-        const newText = this._attributes[this._activeAttribute] || '';
-        if (textarea.value !== newText) {
-          textarea.value = newText;
-        }
-      }
+  disconnectedCallback() {
+    this._stopPolling();
+    if (this._unsubStateChanged) {
+      this._unsubStateChanged();
     }
-  }
-
-  _updateFromState() {
-    if (!this._hass) return;
-    const state = this._hass.states[this._entityId];
-    if (state) {
-      const attrs = state.attributes.attributes || {};
-      const active = state.attributes.active_attribute;
-      const history = state.attributes.history || [];
-      // Only log on actual changes
-      if (JSON.stringify(attrs) !== JSON.stringify(this._attributes) || active !== this._activeAttribute) {
-        console.debug('[ha-clipboards] _updateFromState changed:', {attrs, active, historyLen: history.length});
-      }
-      this._attributes = attrs;
-      this._activeAttribute = active;
-      this._history = history;
+    if (this._unsubUserData) {
+      this._unsubUserData();
     }
-  }
-
-  _renderHistoryItems(history) {
-    return history.map((entry, index) => {
-      const text = entry.text || '';
-      const created = entry.created ? new Date(entry.created).toLocaleString() : '';
-      const usedCount = (entry.used || []).length;
-      const lastUsed = usedCount > 0 ? new Date(entry.used[usedCount - 1]).toLocaleString() : '';
-      const preview = text.substring(0, 200);
-      const isSelected = this._selectedHistoryIndices.has(index);
-      const t = (key, params) => {
-      let result = getTranslation(this._hass, key);
-      if (params) {
-        Object.entries(params).forEach(([k, v]) => {
-          result = result.replace(new RegExp(`\\{${k}\\}`, 'g'), v);
-        });
-      }
-      return result;
-    };
-      return `
-        <div class="history-item ${isSelected ? 'selected' : ''}" data-index="${index}">
-          <input type="checkbox" class="history-item-checkbox" data-index="${index}" ${isSelected ? 'checked' : ''} />
-          <div class="history-item-text" data-index="${index}" title="${text.replace(/"/g, '&quot;')}">${preview}</div>
-          <div class="history-item-meta">
-            ${created}
-            ${usedCount > 0 ? `<br>${t("reuse")} ${usedCount}x` : ''}
-            ${lastUsed ? `<br>${t("last_used")}: ${lastUsed}` : ''}
-          </div>
-          <div class="history-item-actions">
-            <button class="btn btn-secondary btn-tiny reuse-history-btn" data-index="${index}">${t("reuse")}</button>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  _updateHistorySelection() {
-    console.debug('[ha-clipboards] _updateHistorySelection called, selected set:', Array.from(this._selectedHistoryIndices));
-    this.shadowRoot.querySelectorAll('.history-item').forEach(item => {
-      const index = parseInt(item.dataset.index);
-      const checkbox = item.querySelector('.history-item-checkbox');
-      const shouldBeChecked = this._selectedHistoryIndices.has(index);
-      if (checkbox) {
-        console.debug('[ha-clipboards] _updateHistorySelection item', index, 'checkbox.checked:', checkbox.checked, 'shouldBeChecked:', shouldBeChecked);
-        checkbox.checked = shouldBeChecked;
-      }
-      if (shouldBeChecked) {
-        item.classList.add('selected');
-      } else {
-        item.classList.remove('selected');
-      }
-    });
-  }
-
-  _getAttributeNames() {
-    return Object.keys(this._attributes);
   }
 
   _createNewAttribute() {
-    // Show custom dialog for name + scope
     const dialog = document.createElement('div');
     dialog.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:10000;';
+    const t = (key) => getTranslation(this._hass, key);
     dialog.innerHTML = `
       <div style="background:var(--ha-card-background,#fff);padding:24px;border-radius:12px;min-width:320px;box-shadow:0 4px 20px rgba(0,0,0,0.3);">
-        <h3 style="margin:0 0 16px;font-size:18px;">${getTranslation(this._hass, 'create_attribute')}</h3>
-        <input type="text" id="new-clipboard-name" placeholder="${getTranslation(this._hass, 'attribute_placeholder')}" style="width:100%;padding:12px;border:1px solid var(--divider-color);border-radius:4px;margin-bottom:16px;font-size:16px;box-sizing:border-box;" />
+        <h3 style="margin:0 0 16px;font-size:18px;">${t('create_attribute')}</h3>
+        <input type="text" id="new-clipboard-name" placeholder="${t('attribute_placeholder')}" style="width:100%;padding:12px;border:1px solid var(--divider-color);border-radius:4px;margin-bottom:16px;font-size:16px;box-sizing:border-box;" />
         <div style="margin-bottom:16px;">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
             <input type="radio" name="scope" value="global" checked />
-            <span>${getTranslation(this._hass, 'scope_global')}</span>
+            <span>${t('scope_global')}</span>
           </label>
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px;">
             <input type="radio" name="scope" value="private" />
-            <span>${getTranslation(this._hass, 'scope_private')}</span>
+            <span>${t('scope_private')}</span>
           </label>
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;">
-          <button id="cancel-create" class="btn btn-secondary">${getTranslation(this._hass, 'cancel')}</button>
-          <button id="confirm-create" class="btn btn-primary">${getTranslation(this._hass, 'create')}</button>
+          <button id="cancel-create" class="btn btn-secondary">${t('cancel')}</button>
+          <button id="confirm-create" class="btn btn-primary">${t('create')}</button>
         </div>
       </div>
     `;
     document.body.appendChild(dialog);
-    
+
     const nameInput = dialog.querySelector('#new-clipboard-name');
     nameInput.focus();
-    
+
     const cleanup = () => dialog.remove();
-    
+
     dialog.querySelector('#cancel-create').onclick = cleanup;
     dialog.querySelector('#confirm-create').onclick = () => {
       const name = nameInput.value.trim();
@@ -331,7 +181,7 @@ class HaClipboardsCard extends HTMLElement {
       cleanup();
       this._hass.callService('ha_clipboards', 'create_attribute', { name, scope });
     };
-    
+
     nameInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         dialog.querySelector('#confirm-create').click();
@@ -341,91 +191,190 @@ class HaClipboardsCard extends HTMLElement {
     });
   }
 
-  _setActiveAttribute(name) {
-    // Optimistic UI update - immediately show the target clipboard's content
-    const targetText = this._attributes[name] || '';
-    this._activeAttribute = name;
+  _setActiveAttribute(name, scope) {
+    const merged = { ...this._allAttributes, ...this._userAttributes };
+    const targetText = merged[name] || '';
+    if (scope === 'private') {
+      this._userActiveAttribute = name;
+    } else {
+      this._activeAttribute = name;
+    }
     const textarea = this.shadowRoot.querySelector('#clipboard-text');
     if (textarea) {
       textarea.value = targetText;
     }
-    // Update dropdown selection
     const select = this.shadowRoot.querySelector('#attribute-select');
     if (select) {
       select.value = name;
     }
-    // Update active styling on list items
     this.shadowRoot.querySelectorAll('.attribute-item').forEach(item => {
       item.classList.toggle('active', item.dataset.name === name);
     });
-    // Call service to persist
-    this._hass.callService('ha_clipboards', 'set_active', { name });
+    this._hass.callService('ha_clipboards', 'set_active', { name, scope });
   }
 
   _saveText() {
     const textarea = this.shadowRoot.querySelector('#clipboard-text');
-    if (!textarea) {
-      console.error('[ha-clipboards] ERROR: textarea not found on save');
+    if (!textarea) return;
+    const text = textarea.value;
+    const scope = this._userAttributes[this._userActiveAttribute] !== undefined ? 'private' : 'global';
+    this._hass.callService('ha_clipboards', 'save_text', { text, scope });
+    this._dirty = false;
+    // Invalidate to force history re-render
+    this._lastAttributeKeys = null;
+  }
+
+  _deleteAttribute(name, scope) {
+    const t = (key) => getTranslation(this._hass, key);
+    if (!confirm(t('confirm_delete_attribute', { name }))) return;
+    this._hass.callService('ha_clipboards', 'delete_attribute', { name, scope });
+  }
+
+  _handleTextareaInput() {
+    this._dirty = true;
+  }
+
+  _handleTextareaBlur() {
+    this._dirty = false;
+  }
+
+  _pasteFromSystem() {
+    if (!window.isSecureContext) {
+      alert(getTranslation(this._hass, 'clipboard_requires_https'));
       return;
     }
-    const text = textarea.value;
-    const historyBefore = this._history ? this._history.length : 0;
-    console.debug('[ha-clipboards] Save clicked, text length:', text.length, 'historyBefore:', historyBefore);
-
-    this._dirty = false;
-    const marker = this.shadowRoot.querySelector('.dirty-marker');
-    if (marker) marker.remove();
-
-    // Wait for the state update that includes the new history entry
-    let attempts = 0;
-    const maxAttempts = 30; // 3 seconds max
-    const waitForHistory = () => {
-      attempts++;
-      const current = this._history ? this._history.length : 0;
-      if (current > historyBefore) {
-        console.debug('[ha-clipboards] History updated:', historyBefore, '->', current);
-        this._lastAttributeKeys = null;
-        this._updateAndRender();
-      } else if (attempts < maxAttempts) {
-        setTimeout(waitForHistory, 100);
-      } else {
-        console.warn('[ha-clipboards] History did not update after', maxAttempts * 100, 'ms, forcing render');
-        this._lastAttributeKeys = null;
-        this._updateAndRender();
+    navigator.clipboard.readText().then(text => {
+      const textarea = this.shadowRoot.querySelector('#clipboard-text');
+      if (textarea) {
+        textarea.value = text;
+        textarea.dispatchEvent(new Event('input'));
       }
-    };
-
-    this._hass.callService('ha_clipboards', 'save_text', { text });
-    setTimeout(waitForHistory, 150);
+    }).catch(err => {
+      console.error('[ha-clipboards] Paste failed:', err);
+      alert(getTranslation(this._hass, 'clipboard_paste_failed'));
+    });
   }
 
-  _deleteAttribute(name) {
-    const msg = getTranslation(this._hass, 'confirm_delete_attribute', { name });
-    if (confirm(msg)) {
-      this._hass.callService('ha_clipboards', 'delete_attribute', { name });
+  _copyToSystem() {
+    if (!window.isSecureContext) {
+      alert(getTranslation(this._hass, 'clipboard_requires_https'));
+      return;
     }
+    const textarea = this.shadowRoot.querySelector('#clipboard-text');
+    if (!textarea || !textarea.value) return;
+    navigator.clipboard.writeText(textarea.value).catch(err => {
+      console.error('[ha-clipboards] Copy failed:', err);
+      alert(getTranslation(this._hass, 'clipboard_copy_failed'));
+    });
   }
 
-  _refresh() {
-    if (!this._hass) return;
-    // Force re-render by updating from current HA state
-    const state = this._hass.states[this._entityId];
-    console.debug('[ha-clipboards] Refresh requested, HA state:', state?.attributes);
-    this._dirty = false;
-    this._updateFromState();
-    this.render(); // Force render regardless of change detection
+  _toggleHistory() {
+    this._showHistory = !this._showHistory;
+    this.render();
+  }
+
+  _filterHistory() {
+    const input = this.shadowRoot.querySelector('#history-search');
+    this._historyFilter = input?.value.toLowerCase() || '';
+    this.render();
+  }
+
+  _clearHistoryFilter() {
+    this._historyFilter = '';
+    const input = this.shadowRoot.querySelector('#history-search');
+    if (input) input.value = '';
+    this.render();
+  }
+
+  _getFilteredHistory() {
+    if (!this._historyFilter) return this._history;
+    return this._history.filter(entry => (entry.text || '').toLowerCase().includes(this._historyFilter));
+  }
+
+  _updateHistorySelection() {
+    const filtered = this._getFilteredHistory();
+    filtered.forEach((entry, index) => {
+      const realIndex = this._history.indexOf(entry);
+      const checkbox = this.shadowRoot.querySelector(`.history-item-checkbox[data-real-index="${realIndex}"]`);
+      if (checkbox) {
+        checkbox.checked = this._selectedHistoryIndices.has(realIndex);
+      }
+    });
+    this._updateSelectAllState();
+  }
+
+  _updateSelectAllState() {
+    const filtered = this._getFilteredHistory();
+    const selectAll = this.shadowRoot.querySelector('#history-select-all');
+    if (!selectAll) return;
+    const visibleIndices = filtered.map((_, i) => this._history.indexOf(filtered[i]));
+    const allSelected = visibleIndices.every(idx => this._selectedHistoryIndices.has(idx));
+    const someSelected = visibleIndices.some(idx => this._selectedHistoryIndices.has(idx));
+    selectAll.checked = allSelected;
+    selectAll.indeterminate = someSelected && !allSelected;
+  }
+
+  _toggleSelectAll() {
+    const filtered = this._getFilteredHistory();
+    const selectAll = this.shadowRoot.querySelector('#history-select-all');
+    const visibleIndices = filtered.map((_, i) => this._history.indexOf(filtered[i]));
+    if (selectAll.checked) {
+      visibleIndices.forEach(idx => this._selectedHistoryIndices.add(idx));
+    } else {
+      visibleIndices.forEach(idx => this._selectedHistoryIndices.delete(idx));
+    }
+    this._updateHistorySelection();
+  }
+
+  _toggleHistoryItem(realIndex) {
+    if (this._selectedHistoryIndices.has(realIndex)) {
+      this._selectedHistoryIndices.delete(realIndex);
+    } else {
+      this._selectedHistoryIndices.add(realIndex);
+    }
+    this._updateSelectAllState();
+  }
+
+  _reuseHistoryEntry(realIndex) {
+    const entry = this._history[realIndex];
+    if (!entry) return;
+    const textarea = this.shadowRoot.querySelector('#clipboard-text');
+    if (textarea) {
+      textarea.value = entry.text || '';
+      textarea.dispatchEvent(new Event('input'));
+    }
+    const scope = this._userAttributes[this._userActiveAttribute] !== undefined ? 'private' : 'global';
+    this._hass.callService('ha_clipboards', 'reuse_history', { index: realIndex, scope });
+  }
+
+  _deleteSelectedHistory() {
+    const t = (key) => getTranslation(this._hass, key);
+    if (this._selectedHistoryIndices.size === 0) return;
+    if (!confirm(t('confirm_delete_selected'))) return;
+    const scope = this._userAttributes[this._userActiveAttribute] !== undefined ? 'private' : 'global';
+    this._hass.callService('ha_clipboards', 'delete_history', {
+      indices: Array.from(this._selectedHistoryIndices).sort((a, b) => b - a),
+      scope
+    });
+    this._selectedHistoryIndices.clear();
+  }
+
+  _clearAllHistory() {
+    const t = (key) => getTranslation(this._hass, key);
+    if (!confirm(t('confirm_clear_history'))) return;
+    const scope = this._userAttributes[this._userActiveAttribute] !== undefined ? 'private' : 'global';
+    this._hass.callService('ha_clipboards', 'clear_history', { scope });
+    this._selectedHistoryIndices.clear();
   }
 
   render() {
-    if (!this._hass) {
-      this.shadowRoot.innerHTML = '<div class="loading">' + (this._hass ? this._hass.localize('ui.common.loading') : 'Caricamento...') + '</div>';
+    if (!this._hass) return;
+    const state = this._hass.states[this._entityId];
+    if (!state && !this._userDataLoaded) {
+      this.innerHTML = '<div style="padding:16px;">Loading...</div>';
       return;
     }
 
-    const attributeNames = this._getAttributeNames();
-    const activeText = this._activeAttribute ? this._attributes[this._activeAttribute] || '' : '';
-    const hasActive = this._activeAttribute !== null && this._activeAttribute !== undefined;
-    
     const t = (key, params) => {
       let result = getTranslation(this._hass, key);
       if (params) {
@@ -436,554 +385,315 @@ class HaClipboardsCard extends HTMLElement {
       return result;
     };
 
-    this.shadowRoot.innerHTML = `
+    const mergedAttributes = { ...this._allAttributes, ...this._userAttributes };
+    const attributeNames = Object.keys(mergedAttributes).sort();
+    const activeName = this._userActiveAttribute || this._activeAttribute;
+
+    // Build attribute list items
+    const attributeItems = attributeNames.map(name => {
+      const isActive = name === activeName;
+      const isPrivate = this._userAttributes[name] !== undefined;
+      const meta = this._attributeMeta[name] || this._userMeta[name] || {};
+      const scopeLabel = isPrivate ? t('scope_private') : t('scope_global');
+      return `
+        <div class="attribute-item ${isActive ? 'active' : ''}" data-name="${name}" data-scope="${isPrivate ? 'private' : 'global'}">
+          <span class="attribute-name">${name}</span>
+          <span class="attribute-scope">${scopeLabel}</span>
+          <ha-icon-button
+            class="delete-attr"
+            data-name="${name}"
+            data-scope="${isPrivate ? 'private' : 'global'}"
+            .label="${t('delete_attribute')}"
+            .path=${`M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z`}
+          ></ha-icon-button>
+        </div>
+      `;
+    }).join('');
+
+    // Build dropdown options
+    const dropdownOptions = attributeNames.map(name => {
+      const isPrivate = this._userAttributes[name] !== undefined;
+      const scopeLabel = isPrivate ? ' 🔒' : ' 🌐';
+      return `<option value="${name}">${name}${scopeLabel}</option>`;
+    }).join('');
+
+    // History
+    const filteredHistory = this._getFilteredHistory();
+    const historyItems = filteredHistory.map((entry, displayIndex) => {
+      const realIndex = this._history.indexOf(entry);
+      const text = entry.text || '';
+      const created = entry.created ? new Date(entry.created).toLocaleString() : '';
+      const usedCount = (entry.used || []).length;
+      const lastUsed = usedCount > 0 ? new Date(entry.used[usedCount - 1]).toLocaleString() : '';
+      const preview = text.substring(0, 200);
+      const isSelected = this._selectedHistoryIndices.has(realIndex);
+      return `
+        <div class="history-item ${isSelected ? 'selected' : ''}" data-real-index="${realIndex}">
+          <input type="checkbox" class="history-item-checkbox" data-real-index="${realIndex}" ${isSelected ? 'checked' : ''} />
+          <div class="history-item-text" data-real-index="${realIndex}" title="${text.replace(/"/g, '&quot;')}">${preview}</div>
+          <div class="history-item-meta">
+            ${created}
+            ${usedCount > 0 ? `<br>${t('reuse')} ${usedCount}x` : ''}
+            ${lastUsed ? `<br>${t('last_used')}: ${lastUsed}` : ''}
+          </div>
+          <ha-icon-button
+            class="reuse-btn"
+            data-real-index="${realIndex}"
+            .label="${t('reuse')}"
+            .path=${`M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z`}
+          ></ha-icon-button>
+        </div>
+      `;
+    }).join('');
+
+    const selectAllChecked = filteredHistory.length > 0 && filteredHistory.every((_, i) => this._selectedHistoryIndices.has(this._history.indexOf(filteredHistory[i])));
+    const selectAllIndeterminate = filteredHistory.length > 0 && filteredHistory.some((_, i) => this._selectedHistoryIndices.has(this._history.indexOf(filteredHistory[i]))) && !selectAllChecked;
+
+    this.innerHTML = `
       <style>
-        :host {
-          display: block;
-          font-family: var(--ha-card-font-family, 'Roboto', sans-serif);
-        }
-        .card {
-          padding: 16px;
-          background: var(--ha-card-background, #fff);
-          border-radius: var(--ha-card-border-radius, 12px);
-          box-shadow: var(--ha-card-box-shadow, 0 2px 4px rgba(0,0,0,0.1));
-        }
-        .header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 16px;
-        }
-        .header-actions {
-          display: flex;
-          gap: 8px;
-          align-items: center;
-        }
-        .title {
-          font-size: 18px;
-          font-weight: 500;
-          color: var(--primary-text-color, #212121);
-        }
-        .btn {
-          padding: 8px 16px;
-          border: none;
-          border-radius: 4px;
-          cursor: pointer;
-          font-size: 14px;
-          font-weight: 500;
-          transition: background-color 0.2s;
-        }
-        .btn-primary {
-          background: var(--primary-color, #1976d2);
-          color: white;
-        }
-        .btn-primary:hover {
-          background: var(--primary-dark-color, #1565c0);
-        }
-        .btn-secondary {
-          background: var(--secondary-background-color, #f5f5f5);
-          color: var(--primary-text-color, #212121);
-        }
-        .btn-secondary:hover {
-          background: var(--secondary-background-color, #e0e0e0);
-        }
-        .btn-danger {
-          background: #f44336;
-          color: white;
-          padding: 4px 8px;
-          font-size: 12px;
-        }
-        .btn-danger:hover {
-          background: #d32f2f;
-        }
-        .attributes-list {
-          margin-bottom: 16px;
-        }
-        .attributes-list label {
-          display: block;
-          margin-bottom: 8px;
-          font-weight: 500;
-          color: var(--primary-text-color, #212121);
-        }
-        .attribute-select {
-          width: 100%;
-          padding: 10px 12px;
-          border: 1px solid var(--divider-color, #e0e0e0);
-          border-radius: 4px;
-          font-size: 14px;
-          background: var(--card-background-color, #fff);
-          color: var(--primary-text-color, #212121);
-        }
-        .attribute-select:focus {
-          outline: none;
-          border-color: var(--primary-color, #1976d2);
-          box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.2);
-        }
-        .attribute-item {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 8px 12px;
-          background: var(--secondary-background-color, #f5f5f5);
-          border-radius: 4px;
-          margin-bottom: 4px;
-        }
-        .attribute-item.active {
-          background: var(--primary-light-color, #e3f2fd);
-          border: 1px solid var(--primary-color, #1976d2);
-        }
-        .attribute-name {
-          font-weight: 500;
-        }
-        .attribute-actions {
-          display: flex;
-          gap: 8px;
-        }
-        .text-area-container {
-          margin-bottom: 16px;
-        }
-        .text-area-container label {
-          display: block;
-          margin-bottom: 8px;
-          font-weight: 500;
-          color: var(--primary-text-color, #212121);
-        }
-        #clipboard-text {
-          width: 100%;
-          min-height: 200px;
-          padding: 12px;
-          border: 1px solid var(--divider-color, #e0e0e0);
-          border-radius: 4px;
-          font-family: 'Monospace', monospace;
-          font-size: 14px;
-          line-height: 1.5;
-          background: var(--card-background-color, #fff);
-          color: var(--primary-text-color, #212121);
-          resize: vertical;
-          box-sizing: border-box;
-        }
-        #clipboard-text:focus {
-          outline: none;
-          border-color: var(--primary-color, #1976d2);
-          box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.2);
-        }
-        #clipboard-text:disabled {
-          background: var(--disabled-background-color, #f5f5f5);
-          color: var(--disabled-text-color, #9e9e9e);
-        }
-        .save-btn {
-          width: 100%;
-          padding: 12px;
-          font-size: 16px;
-        }
-        .empty-state {
-          text-align: center;
-          padding: 32px;
-          color: var(--secondary-text-color, #757575);
-        }
-        .history-section {
-          margin-top: 20px;
-          border-top: 1px solid var(--divider-color, #e0e0e0);
-          padding-top: 16px;
-        }
-        .history-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 8px;
-        }
-        .history-search {
-          width: 100%;
-          padding: 8px 12px;
-          border: 1px solid var(--divider-color, #e0e0e0);
-          border-radius: 4px;
-          font-size: 14px;
-          background: var(--card-background-color, #fff);
-          color: var(--primary-text-color, #212121);
-          box-sizing: border-box;
-          margin-bottom: 8px;
-        }
-        .history-list {
-          max-height: 300px;
-          overflow-y: auto;
-        }
-        .history-item {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          padding: 8px 12px;
-          background: var(--secondary-background-color, #f5f5f5);
-          border-radius: 4px;
-          margin-bottom: 4px;
-          gap: 8px;
-        }
-        .history-item-text {
-          flex: 1;
-          font-family: 'Monospace', monospace;
-          font-size: 12px;
-          white-space: pre-wrap;
-          word-break: break-word;
-          max-height: 60px;
-          overflow: hidden;
-          cursor: pointer;
-        }
-        .history-item-meta {
-          font-size: 10px;
-          color: var(--secondary-text-color, #757575);
-          white-space: nowrap;
-          text-align: right;
-        }
-        .history-item-actions {
-          display: flex;
-          gap: 4px;
-        }
-        .btn-tiny {
-          padding: 2px 6px;
-          font-size: 10px;
-        }
-        .attribute-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 8px;
-        }
+        :host { display: block; font-family: var(--ha-font-family, inherit); }
+        .card { padding: 16px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .header h3 { margin: 0; font-size: 18px; }
+        .toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .toolbar button, .toolbar ha-icon-button { height: 40px; }
+        .dropdown-wrapper { flex: 1; min-width: 200px; }
+        #attribute-select { width: 100%; padding: 10px 12px; border: 1px solid var(--divider-color); border-radius: 4px; font-size: 16px; background: var(--ha-card-background); color: var(--primary-text-color); }
+        .attribute-list { max-height: 200px; overflow-y: auto; border: 1px solid var(--divider-color); border-radius: 4px; margin-bottom: 12px; background: var(--ha-card-background); }
+        .attribute-item { display: flex; align-items: center; padding: 8px 12px; gap: 8px; border-bottom: 1px solid var(--divider-color); cursor: pointer; transition: background 0.15s; }
+        .attribute-item:last-child { border-bottom: none; }
+        .attribute-item:hover { background: var(--secondary-background-color); }
+        .attribute-item.active { background: var(--primary-color); color: var(--text-primary-color); }
+        .attribute-item.active .attribute-scope { opacity: 0.8; }
+        .attribute-name { flex: 1; font-size: 14px; }
+        .attribute-scope { font-size: 11px; padding: 2px 6px; border-radius: 10px; background: var(--secondary-background-color); color: var(--secondary-text-color); }
+        .attribute-item.active .attribute-scope { background: rgba(255,255,255,0.2); color: var(--text-primary-color); }
+        .delete-attr { opacity: 0; transition: opacity 0.15s; }
+        .attribute-item:hover .delete-attr { opacity: 1; }
+        .textarea-wrapper { position: relative; margin-bottom: 12px; }
+        #clipboard-text { width: 100%; min-height: 120px; padding: 12px; border: 1px solid var(--divider-color); border-radius: 4px; font-family: monospace; font-size: 14px; line-height: 1.5; resize: vertical; box-sizing: border-box; background: var(--ha-card-background); color: var(--primary-text-color); }
+        #clipboard-text:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color-20); }
+        .actions { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+        .actions button { padding: 10px 16px; border: none; border-radius: 4px; font-size: 14px; cursor: pointer; transition: background 0.15s; }
+        .btn-primary { background: var(--primary-color); color: var(--text-primary-color); }
+        .btn-primary:hover { filter: brightness(1.1); }
+        .btn-secondary { background: var(--secondary-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
+        .btn-secondary:hover { background: var(--tertiary-background-color); }
+        .btn-danger { background: var(--error-color); color: var(--text-primary-color); }
+        .history-header { display: flex; justify-content: space-between; align-items: center; margin: 16px 0 8px; }
+        .history-header h4 { margin: 0; font-size: 16px; }
+        .history-search { flex: 1; max-width: 300px; margin-left: 16px; padding: 8px 12px; border: 1px solid var(--divider-color); border-radius: 4px; font-size: 14px; background: var(--ha-card-background); color: var(--primary-text-color); }
+        .history-toolbar { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+        .history-list { max-height: 300px; overflow-y: auto; border: 1px solid var(--divider-color); border-radius: 4px; background: var(--ha-card-background); }
+        .history-item { display: flex; align-items: flex-start; padding: 10px 12px; gap: 8px; border-bottom: 1px solid var(--divider-color); }
+        .history-item:last-child { border-bottom: none; }
+        .history-item.selected { background: var(--primary-color-10); }
+        .history-item-checkbox { margin-top: 4px; }
+        .history-item-text { flex: 1; font-family: monospace; font-size: 13px; white-space: pre-wrap; word-break: break-word; cursor: pointer; }
+        .history-item-meta { font-size: 11px; color: var(--secondary-text-color); min-width: 140px; }
+        .reuse-btn { opacity: 0.5; transition: opacity 0.15s; }
+        .history-item:hover .reuse-btn { opacity: 1; }
+        .history-empty { padding: 24px; text-align: center; color: var(--secondary-text-color); }
       </style>
-      <ha-card class="card">
+      <div class="card">
         <div class="header">
-          <div class="title">📋 ${t("title")}</div>
-          <div class="header-actions">
-            <button class="btn btn-secondary" id="refresh-btn" title="${t("refresh")}">🔄 ${t("refresh")}</button>
-            <button class="btn btn-primary" id="create-attr-btn">+ ${t("create_attribute")}</button>
-          </div>
+          <h3>${t('title')}</h3>
+          <ha-icon-button
+            @click="${this._toggleHistory}"
+            .label="${this._showHistory ? t('hide_history') : t('show_history')}"
+            .path=${`M12 8l-6 6 1.41 1.41L12 10.83l4.59 4.58L18 14z`}
+          ></ha-icon-button>
         </div>
 
-        <div class="attributes-list">
-          <div class="attribute-header">
-            <label>${t("attributes")} (${attributeNames.length})</label>
-            ${hasActive ? `<span class="attribute-name">${t("active_attribute")}: <strong>${this._activeAttribute}</strong></span>` : ''}
-          </div>
-          
-          ${attributeNames.length === 0 ? `
-            <div class="empty-state">
-              ${t("history_empty").replace("cronologia", "attributi").replace("elemento", "attributo")}
-            </div>
-          ` : `
-            <select class="attribute-select" id="attribute-select" aria-label="${t("attribute_placeholder")}">
-              ${attributeNames.map(name => `
-                <option value="${name}" ${name === this._activeAttribute ? 'selected' : ''}>
-                  ${name} ${name === this._activeAttribute ? '✓' : ''}
-                </option>
-              `).join('')}
+        <div class="toolbar">
+          <div class="dropdown-wrapper">
+            <select id="attribute-select" @change="${(e) => this._setActiveAttribute(e.target.value, this._userAttributes[e.target.value] !== undefined ? 'private' : 'global')}">
+              ${dropdownOptions}
             </select>
-            
-            <div class="attribute-list-items">
-              ${attributeNames.map(name => `
-                <div class="attribute-item ${name === this._activeAttribute ? 'active' : ''}" data-name="${name}">
-                  <span class="attribute-name">${name}</span>
-                  <div class="attribute-actions">
-                    ${name !== this._activeAttribute ? `
-                      <button class="btn btn-secondary set-active-btn" data-name="${name}">
-                        ${t("reuse")}
-                      </button>
-                    ` : ''}
-                    <button class="btn btn-danger delete-btn" data-name="${name}">
-                      ${t("delete_attribute")}
-                    </button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          `}
-        </div>
-
-        <div class="text-area-container">
-          <label>${t("text_area_label")}: ${hasActive ? this._activeAttribute : t("no_active")}${this._dirty ? ' <span style="color: var(--primary-color, #f44336)">*</span>' : ''}</label>
-          <textarea 
-            id="clipboard-text" 
-            ${!hasActive ? 'disabled' : ''} 
-            placeholder="${hasActive ? t("text_area_label") + '...' : t("create_new")}"
-          >${activeText}</textarea>
-        </div>
-
-        <button class="btn btn-primary save-btn" id="save-btn" ${!hasActive ? 'disabled' : ''}>
-          💾 ${t("save")}
-        </button>
-
-        <div class="clipboard-actions" style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
-          ${hasActive ? `
-            <button class="btn btn-secondary" id="paste-from-system-btn" title="${t("paste_from_system")}">
-              📋 ${t("paste_from_system")}
-            </button>
-            <button class="btn btn-secondary" id="copy-to-system-btn" title="${t("copy_to_system")}">
-              📋 ${t("copy_to_system")}
-            </button>
-          ` : ''}
-        </div>
-
-        <div class="history-section">
-          <div class="history-header">
-            <label>${t("history")} (${this._history ? this._history.length : 0})</label>
-            ${this._history && this._history.length > 0 ? `
-              <button class="btn btn-secondary btn-tiny" id="select-all-history-btn">${t("select_all")}</button>
-              <button class="btn btn-secondary btn-tiny" id="select-none-history-btn">${t("select_none")}</button>
-              <button class="btn btn-danger btn-tiny" id="delete-selected-history-btn">${t("delete_selected")}</button>
-              <button class="btn btn-danger btn-tiny" id="clear-history-btn">${t("clear_history")}</button>
-            ` : ''}
           </div>
-          ${this._history && this._history.length > 0 ? `
-            <input type="text" class="history-search" id="history-search" placeholder="${t("search_placeholder")}" />
-            <div class="history-list" id="history-list">
-              ${this._renderHistoryItems(this._history)}
-            </div>
-          ` : '<div class="empty-state" style="padding:16px">${t("history_empty")}</div>'}
+          <ha-icon-button
+            @click="${this._createNewAttribute}"
+            .label="${t('new_attribute')}"
+            .path=${`M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z`}
+          ></ha-icon-button>
         </div>
-      </ha-card>
+
+        <div class="attribute-list">
+          ${attributeItems || `<div style="padding:16px;text-align:center;color:var(--secondary-text-color);">${t('no_attributes')}</div>`}
+        </div>
+
+        <div class="textarea-wrapper">
+          <textarea id="clipboard-text"
+            @input="${this._handleTextareaInput}"
+            @blur="${this._handleTextareaBlur}"
+            placeholder="${t('placeholder')}"></textarea>
+        </div>
+
+        <div class="actions">
+          <button class="btn-primary" @click="${this._saveText}">${t('save')}</button>
+          <button class="btn-secondary" @click="${this._pasteFromSystem}">${t('paste_from_system')}</button>
+          <button class="btn-secondary" @click="${this._copyToSystem}">${t('copy_to_system')}</button>
+        </div>
+
+        ${this._showHistory ? `
+        <div class="history-header">
+          <h4>${t('history')}</h4>
+          <input type="text" id="history-search" class="history-search" placeholder="${t('search_history')}" @input="${this._filterHistory}" value="${this._historyFilter || ''}" />
+          ${this._historyFilter ? `<button class="btn-secondary" @click="${this._clearHistoryFilter}" style="padding:8px 12px;font-size:12px;">${t('clear_filter')}</button>` : ''}
+        </div>
+        <div class="history-toolbar">
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" id="history-select-all" @change="${this._toggleSelectAll}" ${selectAllChecked ? 'checked' : ''} />
+            ${t('select_all')}
+          </label>
+          <button class="btn-secondary" @click="${this._deleteSelectedHistory}" style="padding:8px 12px;font-size:12px;" ${this._selectedHistoryIndices.size === 0 ? 'disabled' : ''}>${t('delete_selected')}</button>
+          <button class="btn-danger" @click="${this._clearAllHistory}" style="padding:8px 12px;font-size:12px;">${t('clear_all_history')}</button>
+        </div>
+        <div class="history-list">
+          ${historyItems || `<div class="history-empty">${t('no_history')}</div>`}
+        </div>
+        ` : ''}
+      </div>
     `;
 
-    // Add event listeners after rendering
-    this._attachEventListeners();
-  }
-
-  _attachEventListeners() {
-    // Create attribute button
-    const createBtn = this.shadowRoot.querySelector('#create-attr-btn');
-    if (createBtn) {
-      createBtn.addEventListener('click', () => this._createNewAttribute());
-    }
-
-    // Refresh button
-    const refreshBtn = this.shadowRoot.querySelector('#refresh-btn');
-    if (refreshBtn) {
-      refreshBtn.addEventListener('click', () => this._refresh());
-    }
-
-    // Save button
-    const saveBtn = this.shadowRoot.querySelector('#save-btn');
-    if (saveBtn) {
-      saveBtn.addEventListener('click', () => this._saveText());
-    } else {
-      console.error('[ha-clipboards] ERROR: save button not found');
-    }
-
-    // Textarea input - mark dirty and show *
-    const textarea = this.shadowRoot.querySelector('#clipboard-text');
-    if (textarea) {
-      textarea.addEventListener('input', () => {
-        if (!this._dirty) {
-          this._dirty = true;
-          const label = this.shadowRoot.querySelector('.text-area-container label');
-          if (label && !label.querySelector('.dirty-marker')) {
-            const span = document.createElement('span');
-            span.className = 'dirty-marker';
-            span.style.cssText = 'color: var(--primary-color, #f44336)';
-            span.textContent = ' *';
-            label.appendChild(span);
-          }
-        }
-      });
-    }
-
-    // Attribute select dropdown
-    const select = this.shadowRoot.querySelector('#attribute-select');
-    if (select) {
-      select.addEventListener('change', (e) => this._setActiveAttribute(e.target.value));
-    }
-
-    // Set active buttons
-    this.shadowRoot.querySelectorAll('.set-active-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => this._setActiveAttribute(e.target.dataset.name));
-    });
-
-    // Delete buttons
-    this.shadowRoot.querySelectorAll('.delete-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => this._deleteAttribute(e.target.dataset.name));
-    });
-
-    // History: search filter
-    const searchInput = this.shadowRoot.querySelector('#history-search');
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase();
-        const items = this.shadowRoot.querySelectorAll('.history-item');
-        items.forEach(item => {
-          const text = item.querySelector('.history-item-text').textContent.toLowerCase();
-          item.style.display = text.includes(query) ? '' : 'none';
-        });
-      });
-    }
-
-    // History: reuse buttons
-    this.shadowRoot.querySelectorAll('.reuse-history-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const index = parseInt(e.target.dataset.index);
-        this._hass.callService('ha_clipboards', 'reuse_history', { index });
-      });
-    });
-
-    // History: click on text to reuse
-    this.shadowRoot.querySelectorAll('.history-item-text').forEach(el => {
-      el.addEventListener('click', (e) => {
-        const index = parseInt(e.target.dataset.index);
-        this._hass.callService('ha_clipboards', 'reuse_history', { index });
-      });
-    });
-
-    // History: clear all
-    const clearBtn = this.shadowRoot.querySelector('#clear-history-btn');
-    if (clearBtn) {
-      clearBtn.addEventListener('click', () => {
-        const msg = getTranslation(this._hass, 'confirm_clear_history');
-        if (confirm(msg)) {
-          this._hass.callService('ha_clipboards', 'clear_history', {});
-        }
-      });
-    }
-
-    // History: select all (only visible items)
-    const selectAllBtn = this.shadowRoot.querySelector('#select-all-history-btn');
-    if (selectAllBtn) {
-      selectAllBtn.addEventListener('click', () => {
-        this.shadowRoot.querySelectorAll('.history-item').forEach(item => {
-          if (item.style.display !== 'none') {
-            const index = parseInt(item.dataset.index);
-            this._selectedHistoryIndices.add(index);
-          }
-        });
-        this._updateHistorySelection();
-      });
-    }
-
-    // History: select none (only visible items)
-    const selectNoneBtn = this.shadowRoot.querySelector('#select-none-history-btn');
-    if (selectNoneBtn) {
-      selectNoneBtn.addEventListener('click', () => {
-        this.shadowRoot.querySelectorAll('.history-item').forEach(item => {
-          if (item.style.display !== 'none') {
-            const index = parseInt(item.dataset.index);
-            this._selectedHistoryIndices.delete(index);
-          }
-        });
-        this._updateHistorySelection();
-      });
-    }
-
-    // History: delete selected
-    const deleteSelectedBtn = this.shadowRoot.querySelector('#delete-selected-history-btn');
-    if (deleteSelectedBtn) {
-      deleteSelectedBtn.addEventListener('click', () => {
-        const selected = Array.from(this._selectedHistoryIndices).sort((a, b) => b - a);
-        if (selected.length === 0) return;
-        const msg = getTranslation(this._hass, 'confirm_delete_selected', { count: selected.length });
-        if (confirm(msg)) {
-          const historyBefore = this._history ? this._history.length : 0;
-          console.debug('[ha-clipboards] Delete history clicked, indices:', selected, 'historyBefore:', historyBefore);
-          this._hass.callService('ha_clipboards', 'delete_history', { indices: selected });
-          // Wait for history to update (length should decrease)
-          let attempts = 0;
-          const maxAttempts = 30;
-          const waitForHistory = () => {
-            attempts++;
-            const current = this._history ? this._history.length : 0;
-            console.debug('[ha-clipboards] waitForHistory delete attempt', attempts, '/', maxAttempts, 'current:', current, 'expected <', historyBefore);
-            if (current < historyBefore) {
-              console.debug('[ha-clipboards] History updated after delete:', historyBefore, '->', current);
-              this._selectedHistoryIndices.clear();
-              this._lastAttributeKeys = null;
-              this._updateAndRender();
-            } else if (attempts < maxAttempts) {
-              setTimeout(waitForHistory, 100);
-            } else {
-              console.warn('[ha-clipboards] History did not update after delete, forcing render');
-              this._selectedHistoryIndices.clear();
-              this._lastAttributeKeys = null;
-              this._updateAndRender();
-            }
-          };
-          setTimeout(waitForHistory, 150);
-        }
-      });
-    }
-
-    // History: checkbox change
-    this.shadowRoot.querySelectorAll('.history-item-checkbox').forEach(cb => {
-      cb.addEventListener('change', (e) => {
-        const index = parseInt(e.target.dataset.index);
-        console.debug('[ha-clipboards] Checkbox change, index:', index, 'checked:', e.target.checked, 'before:', this._selectedHistoryIndices.has(index));
-        if (e.target.checked) {
-          this._selectedHistoryIndices.add(index);
-        } else {
-          this._selectedHistoryIndices.delete(index);
-        }
-        console.debug('[ha-clipboards] Checkbox change, index:', index, 'after:', this._selectedHistoryIndices.has(index), 'set size:', this._selectedHistoryIndices.size);
-        this._updateHistorySelection();
-      });
-    });
-
-    // History: click on item (not text/reuse/checkbox) to toggle checkbox
-    this.shadowRoot.querySelectorAll('.history-item').forEach(item => {
+    // Attach event listeners after render
+    this.shadowRoot?.querySelectorAll('.attribute-item').forEach(item => {
       item.addEventListener('click', (e) => {
-        if (e.target.closest('button') || e.target.closest('.history-item-text') || e.target.closest('.history-item-checkbox')) return;
-        const checkbox = item.querySelector('.history-item-checkbox');
-        if (checkbox) {
-          checkbox.checked = !checkbox.checked;
-          checkbox.dispatchEvent(new Event('change'));
-        }
+        if (e.target.closest('.delete-attr')) return;
+        const name = item.dataset.name;
+        const scope = item.dataset.scope;
+        this._setActiveAttribute(name, scope);
       });
     });
 
-    // System clipboard: paste from system clipboard
-    const pasteBtn = this.shadowRoot.querySelector('#paste-from-system-btn');
-    if (pasteBtn) {
-      pasteBtn.addEventListener('click', async () => {
-        if (!window.isSecureContext) {
-          alert(getTranslation(this._hass, 'clipboard_requires_https') || 'Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.');
-          return;
-        }
-        try {
-          const text = await navigator.clipboard.readText();
-          if (text) {
-            const textarea = this.shadowRoot.querySelector('#clipboard-text');
-            if (textarea) {
-              textarea.value = text;
-              textarea.dispatchEvent(new Event('input'));
-              console.debug('[ha-clipboards] Pasted from system clipboard, length:', text.length);
-            }
-          }
-        } catch (err) {
-          console.error('[ha-clipboards] Failed to read system clipboard:', err);
-          alert(getTranslation(this._hass, 'clipboard_read_error') || 'Impossibile leggere gli appunti di sistema');
-        }
+    this.shadowRoot?.querySelectorAll('.delete-attr').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const name = btn.dataset.name;
+        const scope = btn.dataset.scope;
+        this._deleteAttribute(name, scope);
       });
-    }
+    });
 
-    // System clipboard: copy to system clipboard
-    const copyBtn = this.shadowRoot.querySelector('#copy-to-system-btn');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', async () => {
-        if (!window.isSecureContext) {
-          alert(getTranslation(this._hass, 'clipboard_requires_https') || 'Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.');
-          return;
-        }
-        const textarea = this.shadowRoot.querySelector('#clipboard-text');
-        if (textarea && textarea.value) {
-          try {
-            await navigator.clipboard.writeText(textarea.value);
-            console.debug('[ha-clipboards] Copied to system clipboard, length:', textarea.value.length);
-            const originalText = copyBtn.textContent;
-            copyBtn.textContent = '✓ ' + getTranslation(this._hass, 'copied');
-            setTimeout(() => { copyBtn.textContent = originalText; }, 1500);
-          } catch (err) {
-            console.error('[ha-clipboards] Failed to write system clipboard:', err);
-            alert(getTranslation(this._hass, 'clipboard_write_error') || 'Impossibile scrivere negli appunti di sistema');
-          }
-        }
+    this.shadowRoot?.querySelectorAll('.history-item-checkbox').forEach(cb => {
+      cb.addEventListener('change', (e) => {
+        const realIndex = parseInt(e.target.dataset.realIndex, 10);
+        this._toggleHistoryItem(realIndex);
       });
-    }
-  }
+    });
 
-  getCardSize() {
-    return 10;
+    this.shadowRoot?.querySelectorAll('.history-item-text').forEach(text => {
+      text.addEventListener('click', (e) => {
+        const realIndex = parseInt(e.target.dataset.realIndex, 10);
+        this._toggleHistoryItem(realIndex);
+      });
+    });
+
+    this.shadowRoot?.querySelectorAll('.reuse-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const realIndex = parseInt(btn.dataset.realIndex, 10);
+        this._reuseHistoryEntry(realIndex);
+      });
+    });
   }
 }
 
+// Translation system
+const TRANSLATIONS = {
+  it: {
+    title: "Appunti HA",
+    new_attribute: "Nuova clipboard",
+    attribute_placeholder: "Nome clipboard",
+    create_attribute: "Crea nuova clipboard",
+    scope_global: "Globale (visibile a tutti gli utenti)",
+    scope_private: "Privato (solo per te)",
+    cancel: "Annulla",
+    create: "Crea",
+    save: "Salva",
+    paste_from_system: "Incolla da sistema",
+    copy_to_system: "Copia in sistema",
+    placeholder: "Scrivi o incolla il testo...",
+    delete_attribute: "Elimina clipboard",
+    confirm_delete_attribute: "Eliminare la clipboard \"{name}\"?",
+    history: "Cronologia",
+    show_history: "Mostra cronologia",
+    hide_history: "Nascondi cronologia",
+    search_history: "Cerca nella cronologia...",
+    clear_filter: "Pulisci filtro",
+    no_history: "Nessuna voce in cronologia",
+    no_attributes: "Nessuna clipboard. Clicca \"Nuova clipboard\" per iniziare.",
+    select_all: "Seleziona tutti",
+    delete_selected: "Elimina selezionati",
+    confirm_delete_selected: "Eliminare le voci selezionate?",
+    clear_all_history: "Svuota cronologia",
+    confirm_clear_history: "Eliminare tutta la cronologia?",
+    reuse: "Riutilizzato",
+    last_used: "Ultimo uso",
+    clipboard_requires_https: "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.",
+    clipboard_paste_failed: "Impossibile incollare dagli appunti di sistema. Controlla i permessi del browser.",
+    clipboard_copy_failed: "Impossibile copiare negli appunti di sistema. Controlla i permessi del browser."
+  },
+  en: {
+    title: "HA Clipboards",
+    new_attribute: "New clipboard",
+    attribute_placeholder: "Clipboard name",
+    create_attribute: "Create new clipboard",
+    scope_global: "Global (visible to all users)",
+    scope_private: "Private (only for you)",
+    cancel: "Cancel",
+    create: "Create",
+    save: "Save",
+    paste_from_system: "Paste from system",
+    copy_to_system: "Copy to system",
+    placeholder: "Type or paste text...",
+    delete_attribute: "Delete clipboard",
+    confirm_delete_attribute: "Delete clipboard \"{name}\"?",
+    history: "History",
+    show_history: "Show history",
+    hide_history: "Hide history",
+    search_history: "Search history...",
+    clear_filter: "Clear filter",
+    no_history: "No history entries",
+    no_attributes: "No clipboards. Click \"New clipboard\" to start.",
+    select_all: "Select all",
+    delete_selected: "Delete selected",
+    confirm_delete_selected: "Delete selected entries?",
+    clear_all_history: "Clear all history",
+    confirm_clear_history: "Delete all history?",
+    reuse: "Reused",
+    last_used: "Last used",
+    clipboard_requires_https: "System clipboard requires HTTPS. Access via https:// or localhost.",
+    clipboard_paste_failed: "Unable to paste from system clipboard. Check browser permissions.",
+    clipboard_copy_failed: "Unable to copy to system clipboard. Check browser permissions."
+  }
+};
+
+function getTranslation(hass, key) {
+  const lang = (hass?.language || 'en').startsWith('it') ? 'it' : 'en';
+  return TRANSLATIONS[lang]?.[key] || TRANSLATIONS.en[key] || key;
+}
+
 customElements.define('ha-clipboards-card', HaClipboardsCard);
+
+// Editor (minimal)
+class HaClipboardsCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this.innerHTML = `
+      <div style="padding: 16px;">
+        <paper-input
+          label="Entity"
+          .value="${config.entity || 'sensor.ha_clipboards'}"
+          @value-changed="${e => this._update(e.target.value)}"
+        ></paper-input>
+      </div>
+    `;
+  }
+  _update(entity) {
+    const event = new Event('config-changed', { bubbles: true, composed: true });
+    event.detail = { config: { ...this._config, entity } };
+    this.dispatchEvent(event);
+  }
+}
+customElements.define('ha-clipboards-card-editor', HaClipboardsCardEditor);
