@@ -35,7 +35,11 @@ const TRANSLATIONS = {
     copied: "Copiato!",
     clipboard_read_error: "Impossibile leggere gli appunti di sistema. Verifica i permessi del browser.",
     clipboard_write_error: "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser.",
-    clipboard_requires_https: "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost."
+    clipboard_requires_https: "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.",
+    scope_global: "Globale (visibile a tutti gli utenti)",
+    scope_private: "Privato (solo per te)",
+    cancel: "Annulla",
+    create: "Crea"
   },
   en: {
     title: "Clipboards",
@@ -66,7 +70,11 @@ const TRANSLATIONS = {
     copied: "Copied!",
     clipboard_read_error: "Unable to read system clipboard. Check browser permissions.",
     clipboard_write_error: "Unable to write to system clipboard. Check browser permissions.",
-    clipboard_requires_https: "System clipboard requires HTTPS. Access via https:// or localhost."
+    clipboard_requires_https: "System clipboard requires HTTPS. Access via https:// or localhost.",
+    scope_global: "Global (visible to all users)",
+    scope_private: "Private (only for you)",
+    cancel: "Cancel",
+    create: "Create"
   }
 };
 
@@ -100,7 +108,7 @@ class HaClipboardsCard extends HTMLElement {
     this._unsubscribe = null;
     this._lastAttributeKeys = null;
     this._lastActiveAttribute = null;
-    this._version = '5.3.0'; // log version for cache verification
+    this._version = '5.4.0'; // log version for cache verification
     this._pollInterval = null;
     this._pollEnabled = true;
     this._dirty = false;
@@ -285,10 +293,52 @@ class HaClipboardsCard extends HTMLElement {
   }
 
   _createNewAttribute() {
-    const name = prompt(getTranslation(this._hass, 'attribute_placeholder'));
-    if (!name) return;
+    // Show custom dialog for name + scope
+    const dialog = document.createElement('div');
+    dialog.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:10000;';
+    dialog.innerHTML = `
+      <div style="background:var(--ha-card-background,#fff);padding:24px;border-radius:12px;min-width:320px;box-shadow:0 4px 20px rgba(0,0,0,0.3);">
+        <h3 style="margin:0 0 16px;font-size:18px;">${getTranslation(this._hass, 'create_attribute')}</h3>
+        <input type="text" id="new-clipboard-name" placeholder="${getTranslation(this._hass, 'attribute_placeholder')}" style="width:100%;padding:12px;border:1px solid var(--divider-color);border-radius:4px;margin-bottom:16px;font-size:16px;box-sizing:border-box;" />
+        <div style="margin-bottom:16px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="radio" name="scope" value="global" checked />
+            <span>${getTranslation(this._hass, 'scope_global')}</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px;">
+            <input type="radio" name="scope" value="private" />
+            <span>${getTranslation(this._hass, 'scope_private')}</span>
+          </label>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button id="cancel-create" class="btn btn-secondary">${getTranslation(this._hass, 'cancel')}</button>
+          <button id="confirm-create" class="btn btn-primary">${getTranslation(this._hass, 'create')}</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(dialog);
     
-    this._hass.callService('ha_clipboards', 'create_attribute', { name });
+    const nameInput = dialog.querySelector('#new-clipboard-name');
+    nameInput.focus();
+    
+    const cleanup = () => dialog.remove();
+    
+    dialog.querySelector('#cancel-create').onclick = cleanup;
+    dialog.querySelector('#confirm-create').onclick = () => {
+      const name = nameInput.value.trim();
+      if (!name) return;
+      const scope = dialog.querySelector('input[name="scope"]:checked').value;
+      cleanup();
+      this._hass.callService('ha_clipboards', 'create_attribute', { name, scope });
+    };
+    
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        dialog.querySelector('#confirm-create').click();
+      } else if (e.key === 'Escape') {
+        cleanup();
+      }
+    });
   }
 
   _setActiveAttribute(name) {

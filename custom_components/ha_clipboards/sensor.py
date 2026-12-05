@@ -29,6 +29,7 @@ def _now() -> str:
 # Service schemas
 CREATE_ATTRIBUTE_SCHEMA = vol.Schema({
     vol.Required("name"): vol.All(str, vol.Length(min=1)),
+    vol.Optional("scope", default="global"): vol.In(["global", "private"]),
 })
 
 SET_ACTIVE_SCHEMA = vol.Schema({
@@ -84,11 +85,13 @@ class HAClipboardsSensor(SensorEntity):
         # attributes for change detection; sharing this nested dict makes mutations
         # invisible because the old state is modified in place before it is compared.
         attributes = dict(self._data.get("attributes", {}))
+        meta = dict(self._data.get("attribute_meta", {}))
         history = [dict(entry) for entry in self._data.get("history", [])]
         return {
             "attributes": attributes,
             "active_attribute": self._data.get("active_attribute"),
             "attribute_names": list(attributes),
+            "attribute_meta": meta,
             "history": history,
             "history_count": len(history),
         }
@@ -136,13 +139,24 @@ class HAClipboardsSensor(SensorEntity):
         self._prune_history()
 
     # --- Service handlers ---
-    async def create_attribute(self, name: str) -> None:
+    async def create_attribute(self, name: str, scope: str = "global", user_id: str = None) -> None:
         """Create a new empty attribute (clipboard)."""
+        # For private scope, prefix with user_id
+        if scope == "private" and user_id:
+            storage_name = f"user_{user_id}_{name}"
+        else:
+            storage_name = name
+        
         attrs = self._data.setdefault("attributes", {})
-        if name not in attrs:
-            attrs[name] = ""
+        if storage_name not in attrs:
+            attrs[storage_name] = ""
+        
+        # Store metadata for display
+        meta = self._data.setdefault("attribute_meta", {})
+        meta[storage_name] = {"display_name": name, "scope": scope, "user_id": user_id}
+        
         if self._data.get("active_attribute") is None:
-            self._data["active_attribute"] = name
+            self._data["active_attribute"] = storage_name
         await self._save_and_update()
 
     async def set_active(self, name: str) -> None:
@@ -214,7 +228,9 @@ async def async_setup_entry(
     # --- Register services (once) ---
     if not hass.services.has_service(DOMAIN, "create_attribute"):
         async def _handle_create(call: ServiceCall) -> None:
-            await entity.create_attribute(call.data["name"])
+            scope = call.data.get("scope", "global")
+            user_id = call.context.user_id if call.context and call.context.user_id else None
+            await entity.create_attribute(call.data["name"], scope, user_id)
 
         async def _handle_set_active(call: ServiceCall) -> None:
             await entity.set_active(call.data["name"])

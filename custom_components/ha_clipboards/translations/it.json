@@ -32,6 +32,10 @@
     "copied": "Copiato!",
     "clipboard_read_error": "Impossibile leggere gli appunti di sistema. Verifica i permessi del browser.",
     "clipboard_write_error": "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser.",
-    "clipboard_requires_https": "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost."
+    "clipboard_requires_https": "Gli appunti di sistema richiedono HTTPS. Accedi via https:// o localhost.",
+    "scope_global": "Globale (visibile a tutti gli utenti)",
+    "scope_private": "Privato (solo per te)",
+    "cancel": "Annulla",
+    "create": "Crea"
   }
 }

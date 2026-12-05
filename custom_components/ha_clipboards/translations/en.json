@@ -32,6 +32,10 @@
     "copied": "Copied!",
     "clipboard_read_error": "Unable to read system clipboard. Check browser permissions.",
     "clipboard_write_error": "Unable to write to system clipboard. Check browser permissions.",
-    "clipboard_requires_https": "System clipboard requires HTTPS. Access via https:// or localhost."
+    "clipboard_requires_https": "System clipboard requires HTTPS. Access via https:// or localhost.",
+    "scope_global": "Global (visible to all users)",
+    "scope_private": "Private (only for you)",
+    "cancel": "Cancel",
+    "create": "Create"
   }
 }
