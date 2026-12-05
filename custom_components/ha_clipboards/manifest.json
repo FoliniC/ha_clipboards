@@ -1,0 +1,12 @@
+{
+  "domain": "ha_clipboards",
+  "name": "HA Clipboards",
+  "version": "5.0.0",
+  "documentation": "https://github.com/FoliniC/ha_clipboards",
+  "issue_tracker": "https://github.com/FoliniC/ha_clipboards/issues",
+  "requirements": [],
+  "dependencies": [],
+  "codeowners": ["@FoliniC"],
+  "config_flow": true,
+  "iot_class": "local_polling"
+}

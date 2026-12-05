@@ -1,0 +1,31 @@
+{
+  "title": "HA Clipboards",
+  "config": {
+    "entity": "Sensor entity"
+  },
+  "card": {
+    "title": "Clipboards",
+    "save": "Save",
+    "refresh": "Refresh",
+    "create_attribute": "New attribute",
+    "attribute_placeholder": "Attribute name",
+    "no_active": "No active attribute",
+    "create_new": "Create new",
+    "active_attribute": "Active attribute",
+    "attributes": "Attributes",
+    "text_area_label": "Text",
+    "history": "History",
+    "history_empty": "No history entries.",
+    "search_placeholder": "Search history...",
+    "clear_history": "Clear all",
+    "select_all": "Select all",
+    "select_none": "Select none",
+    "delete_selected": "Delete selected",
+    "reuse": "Use",
+    "delete_attribute": "Delete",
+    "confirm_clear_history": "Clear all history?",
+    "confirm_delete_selected": "Delete {count} selected entries?",
+    "confirm_delete_attribute": "Delete attribute \"{name}\"?",
+    "last_used": "Last used"
+  }
+}

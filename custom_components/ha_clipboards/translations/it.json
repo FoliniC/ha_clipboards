@@ -1,0 +1,31 @@
+{
+  "title": "HA Clipboards",
+  "config": {
+    "entity": "Entità sensore"
+  },
+  "card": {
+    "title": "Clipboards",
+    "save": "Salva",
+    "refresh": "Aggiorna",
+    "create_attribute": "Nuovo attributo",
+    "attribute_placeholder": "Nome attributo",
+    "no_active": "Nessun attributo attivo",
+    "create_new": "Crea nuovo",
+    "active_attribute": "Attributo attivo",
+    "attributes": "Attributi",
+    "text_area_label": "Testo",
+    "history": "Cronologia",
+    "history_empty": "Nessun elemento nella cronologia.",
+    "search_placeholder": "Cerca nella cronologia...",
+    "clear_history": "Svuota",
+    "select_all": "Tutti",
+    "select_none": "Nessuno",
+    "delete_selected": "Elimina selezionati",
+    "reuse": "Usa",
+    "delete_attribute": "Elimina",
+    "confirm_clear_history": "Svuotare tutta la cronologia?",
+    "confirm_delete_selected": "Eliminare {count} voci selezionate?",
+    "confirm_delete_attribute": "Eliminare l'attributo \"{name}\"?",
+    "last_used": "Ultimo"
+  }
+}

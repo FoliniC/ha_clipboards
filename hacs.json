@@ -1,0 +1,26 @@
+{
+  "name": "HA Clipboards",
+  "category": "integration",
+  "version": "5.0.0",
+  "description": "Multi-clipboard manager for Home Assistant with history, search, and cross-client sync",
+  "maintainers": ["FoliniC"],
+  "repository": "https://github.com/FoliniC/ha_clipboards",
+  "homeassistant": "2023.1.0",
+  "requirements": [],
+  "dependencies": [],
+  "codeowners": ["@FoliniC"],
+  "config_flow": true,
+  "iot_class": "local_polling",
+  "manifest": {
+    "domain": "ha_clipboards",
+    "name": "HA Clipboards",
+    "version": "5.0.0",
+    "documentation": "https://github.com/FoliniC/ha_clipboards",
+    "issue_tracker": "https://github.com/FoliniC/ha_clipboards/issues",
+    "requirements": [],
+    "dependencies": [],
+    "codeowners": ["@FoliniC"],
+    "config_flow": true,
+    "iot_class": "local_polling"
+  }
+}
