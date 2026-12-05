@@ -2,7 +2,7 @@
  * HA Clipboards Dashboard Card - Versione migliorata
  * Una custom Lovelace card per gestire multiple text clipboards
  */
-console.log('[ha-clipboards] Card script loaded v5.0.0');
+console.log('[ha-clipboards] Card script loaded v5.1.0');
 
 // Embedded translations for reliability (HA frontend doesn't auto-load custom component translations for cards)
 const TRANSLATIONS = {
@@ -29,7 +29,12 @@ const TRANSLATIONS = {
     last_used: "Ultimo",
     confirm_clear_history: "Svuotare tutta la cronologia?",
     confirm_delete_selected: "Eliminare {count} voci selezionate?",
-    confirm_delete_attribute: "Eliminare l'attributo \"{name}\""
+    confirm_delete_attribute: "Eliminare l'attributo \"{name}\"",
+    paste_from_system: "Incolla da sistema",
+    copy_to_system: "Copia in sistema",
+    copied: "Copiato!",
+    clipboard_read_error: "Impossibile leggere gli appunti di sistema. Verifica i permessi del browser.",
+    clipboard_write_error: "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser."
   },
   en: {
     title: "Clipboards",
@@ -54,7 +59,12 @@ const TRANSLATIONS = {
     last_used: "Last used",
     confirm_clear_history: "Clear all history?",
     confirm_delete_selected: "Delete {count} selected entries?",
-    confirm_delete_attribute: "Delete attribute \"{name}\""
+    confirm_delete_attribute: "Delete attribute \"{name}\"",
+    paste_from_system: "Paste from system",
+    copy_to_system: "Copy to system",
+    copied: "Copied!",
+    clipboard_read_error: "Unable to read system clipboard. Check browser permissions.",
+    clipboard_write_error: "Unable to write to system clipboard. Check browser permissions."
   }
 };
 
@@ -630,6 +640,17 @@ class HaClipboardsCard extends HTMLElement {
           💾 ${t("save")}
         </button>
 
+        <div class="clipboard-actions" style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
+          ${hasActive ? `
+            <button class="btn btn-secondary" id="paste-from-system-btn" title="${t("paste_from_system")}">
+              📋 ${t("paste_from_system")}
+            </button>
+            <button class="btn btn-secondary" id="copy-to-system-btn" title="${t("copy_to_system")}">
+              📋 ${t("copy_to_system")}
+            </button>
+          ` : ''}
+        </div>
+
         <div class="history-section">
           <div class="history-header">
             <label>${t("history")} (${this._history ? this._history.length : 0})</label>
@@ -840,6 +861,47 @@ class HaClipboardsCard extends HTMLElement {
         }
       });
     });
+
+    // System clipboard: paste from system clipboard
+    const pasteBtn = this.shadowRoot.querySelector('#paste-from-system-btn');
+    if (pasteBtn) {
+      pasteBtn.addEventListener('click', async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            const textarea = this.shadowRoot.querySelector('#clipboard-text');
+            if (textarea) {
+              textarea.value = text;
+              textarea.dispatchEvent(new Event('input'));
+              console.debug('[ha-clipboards] Pasted from system clipboard, length:', text.length);
+            }
+          }
+        } catch (err) {
+          console.error('[ha-clipboards] Failed to read system clipboard:', err);
+          alert(getTranslation(this._hass, 'clipboard_read_error') || 'Impossibile leggere gli appunti di sistema');
+        }
+      });
+    }
+
+    // System clipboard: copy to system clipboard
+    const copyBtn = this.shadowRoot.querySelector('#copy-to-system-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        const textarea = this.shadowRoot.querySelector('#clipboard-text');
+        if (textarea && textarea.value) {
+          try {
+            await navigator.clipboard.writeText(textarea.value);
+            console.debug('[ha-clipboards] Copied to system clipboard, length:', textarea.value.length);
+            const originalText = copyBtn.textContent;
+            copyBtn.textContent = '✓ ' + getTranslation(this._hass, 'copied');
+            setTimeout(() => { copyBtn.textContent = originalText; }, 1500);
+          } catch (err) {
+            console.error('[ha-clipboards] Failed to write system clipboard:', err);
+            alert(getTranslation(this._hass, 'clipboard_write_error') || 'Impossibile scrivere negli appunti di sistema');
+          }
+        }
+      });
+    }
   }
 
   getCardSize() {

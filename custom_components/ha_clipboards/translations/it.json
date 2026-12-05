@@ -26,6 +26,11 @@
     "confirm_clear_history": "Svuotare tutta la cronologia?",
     "confirm_delete_selected": "Eliminare {count} voci selezionate?",
     "confirm_delete_attribute": "Eliminare l'attributo \"{name}\"?",
-    "last_used": "Ultimo"
+    "last_used": "Ultimo",
+    "paste_from_system": "Incolla da sistema",
+    "copy_to_system": "Copia in sistema",
+    "copied": "Copiato!",
+    "clipboard_read_error": "Impossibile leggere gli appunti di sistema. Verifica i permessi del browser.",
+    "clipboard_write_error": "Impossibile scrivere negli appunti di sistema. Verifica i permessi del browser."
   }
 }

@@ -26,6 +26,11 @@
     "confirm_clear_history": "Clear all history?",
     "confirm_delete_selected": "Delete {count} selected entries?",
     "confirm_delete_attribute": "Delete attribute \"{name}\"?",
-    "last_used": "Last used"
+    "last_used": "Last used",
+    "paste_from_system": "Paste from system",
+    "copy_to_system": "Copy to system",
+    "copied": "Copied!",
+    "clipboard_read_error": "Unable to read system clipboard. Check browser permissions.",
+    "clipboard_write_error": "Unable to write to system clipboard. Check browser permissions."
   }
 }
