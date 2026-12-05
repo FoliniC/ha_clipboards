@@ -10,7 +10,7 @@ const TRANSLATIONS = {
     title: "Clipboards",
     save: "Salva",
     refresh: "Aggiorna",
-    create_attribute: "Nuovo attributo",
+    create_attribute: "Nuova clipboard",
     attribute_placeholder: "Nome attributo",
     no_active: "Nessun attributo attivo",
     create_new: "Crea nuovo",
@@ -40,7 +40,7 @@ const TRANSLATIONS = {
     title: "Clipboards",
     save: "Save",
     refresh: "Refresh",
-    create_attribute: "New attribute",
+    create_attribute: "New clipboard",
     attribute_placeholder: "Attribute name",
     no_active: "No active attribute",
     create_new: "Create new",
@@ -98,7 +98,7 @@ class HaClipboardsCard extends HTMLElement {
     this._unsubscribe = null;
     this._lastAttributeKeys = null;
     this._lastActiveAttribute = null;
-    this._version = '5.0.0'; // log version for cache verification
+    this._version = '5.1.1'; // log version for cache verification
     this._pollInterval = null;
     this._pollEnabled = true;
     this._dirty = false;

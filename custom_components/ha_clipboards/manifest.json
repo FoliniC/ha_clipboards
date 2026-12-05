@@ -1,7 +1,7 @@
 {
   "domain": "ha_clipboards",
   "name": "HA Clipboards",
-  "version": "5.1.0",
+  "version": "5.1.1",
   "documentation": "https://github.com/FoliniC/ha_clipboards",
   "issue_tracker": "https://github.com/FoliniC/ha_clipboards/issues",
   "requirements": [],
