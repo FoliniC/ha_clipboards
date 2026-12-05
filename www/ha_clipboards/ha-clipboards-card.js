@@ -100,7 +100,7 @@ class HaClipboardsCard extends HTMLElement {
     this._unsubscribe = null;
     this._lastAttributeKeys = null;
     this._lastActiveAttribute = null;
-    this._version = '5.2.0'; // log version for cache verification
+    this._version = '5.3.0'; // log version for cache verification
     this._pollInterval = null;
     this._pollEnabled = true;
     this._dirty = false;
@@ -292,6 +292,23 @@ class HaClipboardsCard extends HTMLElement {
   }
 
   _setActiveAttribute(name) {
+    // Optimistic UI update - immediately show the target clipboard's content
+    const targetText = this._attributes[name] || '';
+    this._activeAttribute = name;
+    const textarea = this.shadowRoot.querySelector('#clipboard-text');
+    if (textarea) {
+      textarea.value = targetText;
+    }
+    // Update dropdown selection
+    const select = this.shadowRoot.querySelector('#attribute-select');
+    if (select) {
+      select.value = name;
+    }
+    // Update active styling on list items
+    this.shadowRoot.querySelectorAll('.attribute-item').forEach(item => {
+      item.classList.toggle('active', item.dataset.name === name);
+    });
+    // Call service to persist
     this._hass.callService('ha_clipboards', 'set_active', { name });
   }
 
