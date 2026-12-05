@@ -1,6 +1,5 @@
 # HA Clipboards
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/v/release/FoliniC/ha_clipboards)](https://github.com/FoliniC/ha_clipboards/releases)
 [![GitHub License](https://img.shields.io/github/license/FoliniC/ha_clipboards)](https://github.com/FoliniC/ha_clipboards/blob/main/LICENSE)
 
@@ -24,13 +23,14 @@ A **multi-clipboard manager** for Home Assistant with history, search, and cross
 
 ## Installation
 
-### Via HACS (Recommended)
+### Via Home Assistant Marketplace (Recommended)
 
-1. Open HACS → Integrations → ⋮ → Custom repositories
-2. Add `https://github.com/FoliniC/ha_clipboards` as **Integration**
-3. Search for "HA Clipboards" and install
-4. Restart Home Assistant
-5. Add the **HA Clipboards** integration via Settings → Devices & Services → Add Integration
+1. Open **Settings → Devices & Services → Add Integration**
+2. Click the **⋮** menu (top right) → **Custom repositories**
+3. Add `https://github.com/FoliniC/ha_clipboards` as **Integration**
+4. Search for **"HA Clipboards"** and install
+5. Restart Home Assistant
+6. Add the **HA Clipboards** integration via Settings → Devices & Services → Add Integration
 
 ### Manual
 
